@@ -9,6 +9,7 @@ import { isValidBounds, type ViewportBounds } from '../features/restaurants/view
 interface MapViewProps {
   restaurants: RestaurantSummary[]
   selectedId: string | null
+  hoveredId?: string | null
   onSelect: (id: string) => void
   onBoundsChange?: (bounds: ViewportBounds) => void
 }
@@ -34,11 +35,43 @@ const streetTiles = {
   attribution: '&copy; OpenStreetMap contributors',
 }
 
-function scorePin(score: number, selected: boolean) {
-  const size = selected ? 42 : 34
+// Below this zoom, restaurants are close enough together on screen that a
+// full field of numbered pins reads as clutter, so unselected ones collapse
+// to a small plain dot instead — still each its own individually clickable
+// marker (no clustering behavior changes here). At or above it there's
+// typically enough room for the number to actually help rather than crowd,
+// so unselected pins show it too. The selected restaurant always gets the
+// larger pin regardless of zoom, so it stands out as the one thing the user
+// is looking at.
+const numberedPinMinZoom = 15
+const unselectedDotSize = 14
+const hoveredDotSize = 20
+const unselectedPinSize = 34
+const selectedPinSize = 42
+// Roughly matches each mode's own pin footprint — two markers only need
+// fanning apart (see spiderfy below) once they'd actually visually overlap
+// at that size.
+const dotOverlapPixelThreshold = 16
+const pinOverlapPixelThreshold = 24
+
+// Hovering or keyboard-focusing a result row highlights its marker (if one
+// exists — a restaurant currently folded into a cluster bubble has no
+// individual marker to highlight) so the list and map read as linked views
+// of the same data, not two separate ones.
+function scorePin(score: number, selected: boolean, spaced: boolean, hovered: boolean, restaurantId: string) {
+  if (!selected && !spaced) {
+    const size = hovered ? hoveredDotSize : unselectedDotSize
+    return divIcon({
+      className: 'score-pin-wrapper',
+      html: `<div class="map-score-dot ${scoreTone(score)} ${hovered ? 'hovered' : ''}" data-restaurant-id="${restaurantId}"></div>`,
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+    })
+  }
+  const size = selected ? selectedPinSize : unselectedPinSize
   return divIcon({
     className: 'score-pin-wrapper',
-    html: `<div class="map-score-pin ${scoreTone(score)} ${selected ? 'selected' : ''}"><span>${score}</span></div>`,
+    html: `<div class="map-score-pin ${scoreTone(score)} ${selected ? 'selected' : ''} ${hovered && !selected ? 'hovered' : ''}" data-restaurant-id="${restaurantId}"><span>${score}</span></div>`,
     iconSize: [size, size + 8],
     iconAnchor: [size / 2, size + 5],
   })
@@ -46,7 +79,7 @@ function scorePin(score: number, selected: boolean) {
 
 function clusterPin(count: number, worstScore: number) {
   // No count label: a number on a colored circle reads as a score, not a count.
-  const size = count >= 100 ? 45 : count >= 25 ? 39 : 33
+  const size = count >= 100 ? 30 : count >= 25 ? 24 : 18
   return divIcon({
     className: 'cluster-pin-wrapper',
     html: `<div class="map-cluster-pin ${scoreTone(worstScore)}"></div>`,
@@ -236,13 +269,12 @@ function ResetViewButton() {
 // cluster pin, fan the individual leaves out into a small circle/spiral around their
 // shared spot — the same "spiderfy" technique marker-cluster libraries use — so every
 // pin stays its own clickable target regardless of how many restaurants are stacked there.
-const overlapPixelThreshold = 24
 const spiralLengthStart = 11
 const spiralLengthFactor = 5
 const spiralFootSeparation = 28
 const circleSpiralSwitchover = 8
 
-function spiderfyOffsets(count: number): Array<{ x: number; y: number }> {
+function spiderfyOffsets(count: number, overlapPixelThreshold: number): Array<{ x: number; y: number }> {
   if (count <= circleSpiralSwitchover) {
     const radius = Math.max(overlapPixelThreshold, (spiralFootSeparation * count) / (2 * Math.PI))
     return Array.from({ length: count }, (_, i) => {
@@ -262,7 +294,7 @@ function spiderfyOffsets(count: number): Array<{ x: number; y: number }> {
 // Single-linkage grouping in current-zoom pixel space: a leaf joins a group as soon as
 // it's within overlapPixelThreshold of any existing member, so tight stacks of 3+
 // coincident points merge into one group instead of just pairing up neighbors.
-function groupOverlappingLeaves<T extends { point: Point }>(leaves: T[]): T[][] {
+function groupOverlappingLeaves<T extends { point: Point }>(leaves: T[], overlapPixelThreshold: number): T[][] {
   const groups: T[][] = []
   const assigned = new Set<T>()
   leaves.forEach((leaf) => {
@@ -285,28 +317,31 @@ function useOverlapOffsets(
   leaves: Array<{ restaurantId: string; latitude: number; longitude: number }>,
   map: ReturnType<typeof useMap>,
   zoom: number,
+  spaced: boolean,
 ) {
   return useMemo(() => {
+    const overlapPixelThreshold = spaced ? pinOverlapPixelThreshold : dotOverlapPixelThreshold
     const withPoints = leaves.map((leaf) => ({ ...leaf, point: map.project([leaf.latitude, leaf.longitude], zoom) }))
     const offsets = new Map<string, LatLng>()
-    groupOverlappingLeaves(withPoints).forEach((group) => {
+    groupOverlappingLeaves(withPoints, overlapPixelThreshold).forEach((group) => {
       if (group.length < 2) return
       const center = point(
         group.reduce((sum, member) => sum + member.point.x, 0) / group.length,
         group.reduce((sum, member) => sum + member.point.y, 0) / group.length,
       )
-      spiderfyOffsets(group.length).forEach((offset, i) => {
+      spiderfyOffsets(group.length, overlapPixelThreshold).forEach((offset, i) => {
         offsets.set(group[i].restaurantId, map.unproject(center.add([offset.x, offset.y]), zoom))
       })
     })
     return offsets
-  }, [leaves, map, zoom])
+  }, [leaves, map, zoom, spaced])
 }
 
-function ClusterMarkers({ index, restaurantsById, selectedId, onSelect, onBoundsChange }: {
+function ClusterMarkers({ index, restaurantsById, selectedId, hoveredId, onSelect, onBoundsChange }: {
   index: RestaurantCluster
   restaurantsById: Map<string, RestaurantSummary>
   selectedId: string | null
+  hoveredId?: string | null
   onSelect: (id: string) => void
   onBoundsChange?: (bounds: ViewportBounds) => void
 }) {
@@ -332,7 +367,8 @@ function ClusterMarkers({ index, restaurantsById, selectedId, onSelect, onBounds
     const restaurant = restaurantsById.get(feature.properties.restaurantId)
     return restaurant ? [{ restaurantId: restaurant.id, latitude: restaurant.latitude, longitude: restaurant.longitude }] : []
   }), [clusters, restaurantsById])
-  const overlapOffsets = useOverlapOffsets(restaurantLeaves, map, Math.round(viewport.zoom))
+  const spaced = viewport.zoom >= numberedPinMinZoom
+  const overlapOffsets = useOverlapOffsets(restaurantLeaves, map, Math.round(viewport.zoom), spaced)
 
   return (
     <>
@@ -357,12 +393,13 @@ function ClusterMarkers({ index, restaurantsById, selectedId, onSelect, onBounds
         const restaurant = restaurantsById.get(feature.properties.restaurantId)
         if (!restaurant) return null
         const selected = restaurant.id === selectedId
+        const hovered = restaurant.id === hoveredId
         return (
           <Marker
             key={restaurant.id}
             position={overlapOffsets.get(restaurant.id) ?? [restaurant.latitude, restaurant.longitude]}
-            icon={scorePin(restaurant.profileScore, selected)}
-            zIndexOffset={selected ? 1000 : 0}
+            icon={scorePin(restaurant.profileScore, selected, spaced, hovered, restaurant.id)}
+            zIndexOffset={selected ? 1000 : hovered ? 500 : 0}
             eventHandlers={{ click: () => onSelect(restaurant.id) }}
           />
         )
@@ -375,7 +412,7 @@ function ClusterMarkers({ index, restaurantsById, selectedId, onSelect, onBounds
 // thousands of restaurants is expensive, so it should only happen when this
 // component's own props actually change — not on every parent re-render
 // caused by unrelated state, like a keystroke in the search box.
-export const MapView = memo(function MapView({ restaurants, selectedId, onSelect, onBoundsChange }: MapViewProps) {
+export const MapView = memo(function MapView({ restaurants, selectedId, hoveredId, onSelect, onBoundsChange }: MapViewProps) {
   const selectedRestaurant = restaurants.find(({ id }) => id === selectedId)
   const clusterIndex = useRestaurantClusterIndex(restaurants)
   const restaurantsById = useMemo(() => new Map(restaurants.map((restaurant) => [restaurant.id, restaurant])), [restaurants])
@@ -387,7 +424,7 @@ export const MapView = memo(function MapView({ restaurants, selectedId, onSelect
           moveend synchronously, so ClusterMarkers' listener has to already be
           subscribed (sibling effects run in JSX order) or it misses the event
           and never re-clusters for the new viewport. */}
-      <ClusterMarkers index={clusterIndex} restaurantsById={restaurantsById} selectedId={selectedId} onSelect={onSelect} onBoundsChange={onBoundsChange} />
+      <ClusterMarkers index={clusterIndex} restaurantsById={restaurantsById} selectedId={selectedId} hoveredId={hoveredId} onSelect={onSelect} onBoundsChange={onBoundsChange} />
       <SelectionPan restaurant={selectedRestaurant} index={clusterIndex} />
       <div className={`map-controls${selectedId ? ' detail-open' : ''}`}>
         <ResetViewButton />

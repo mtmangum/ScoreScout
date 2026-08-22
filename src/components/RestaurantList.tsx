@@ -11,6 +11,7 @@ interface RestaurantListProps {
   favoritesOnly: boolean
   onSelect: (id: string) => void
   onToggleFavorite: (id: string) => void
+  onHoverRestaurant?: (id: string | null) => void
 }
 
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -23,7 +24,7 @@ const estimatedRowHeight = 65
 // Memoized: this list can hold thousands of rows, so it should only re-render
 // when its own props actually change — not on every parent re-render caused
 // by unrelated state, like a keystroke in the search box before it debounces.
-export const RestaurantList = memo(function RestaurantList({ restaurants, selectedId, favoriteIds, favoritesOnly, onSelect, onToggleFavorite }: RestaurantListProps) {
+export const RestaurantList = memo(function RestaurantList({ restaurants, selectedId, favoriteIds, favoritesOnly, onSelect, onToggleFavorite, onHoverRestaurant }: RestaurantListProps) {
   const favoriteRestaurants = restaurants.filter(({ id }) => favoriteIds.has(id))
   const otherRestaurants = restaurants.filter(({ id }) => !favoriteIds.has(id))
   const pinFavorites = !favoritesOnly && favoriteRestaurants.length > 0 && otherRestaurants.length > 0
@@ -43,11 +44,17 @@ export const RestaurantList = memo(function RestaurantList({ restaurants, select
   if (!restaurants.length) return <div className="empty-state">No restaurants match these filters.</div>
 
   const restaurantRow = (restaurant: RestaurantSummary) => (
-    <div className={`restaurant-row ${selectedId === restaurant.id ? 'selected' : ''}`}>
+    <div
+      className={`restaurant-row ${selectedId === restaurant.id ? 'selected' : ''}`}
+      onMouseEnter={() => onHoverRestaurant?.(restaurant.id)}
+      onMouseLeave={() => onHoverRestaurant?.(null)}
+      onFocus={() => onHoverRestaurant?.(restaurant.id)}
+      onBlur={() => onHoverRestaurant?.(null)}
+    >
       <button className="restaurant-row-main" onClick={() => onSelect(restaurant.id)}>
         <i className={`row-dot ${scoreTone(restaurant.profileScore)}`} aria-hidden="true" />
-        <span className="row-copy"><strong>{formatFacilityName(restaurant.name)}</strong><small>Official {restaurant.latestInspection.score} · {monthFormatter.format(new Date(restaurant.latestInspection.date))}</small></span>
-        <span className={`row-score ${scoreTone(restaurant.profileScore)}`}><strong>{restaurant.profileScore}</strong><small>profile</small></span>
+        <span className="row-copy"><strong>{formatFacilityName(restaurant.name)}</strong><small>Latest: {restaurant.latestInspection.score} · {monthFormatter.format(new Date(restaurant.latestInspection.date))}</small></span>
+        <span className={`row-score ${scoreTone(restaurant.profileScore)}`}><strong>{restaurant.profileScore}</strong><small>Overall</small></span>
       </button>
       <button className={`favorite-button ${favoriteIds.has(restaurant.id) ? 'active' : ''}`} type="button" onClick={() => onToggleFavorite(restaurant.id)} aria-pressed={favoriteIds.has(restaurant.id)} aria-label={`${favoriteIds.has(restaurant.id) ? 'Remove' : 'Save'} ${formatFacilityName(restaurant.name)}`}><span aria-hidden="true">{favoriteIds.has(restaurant.id) ? '★' : '☆'}</span></button>
     </div>

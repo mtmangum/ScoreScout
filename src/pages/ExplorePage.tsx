@@ -12,10 +12,13 @@ import { resolveSelectedRestaurant } from '../features/restaurants/resolveSelect
 import { scoreTone } from '../features/restaurants/scoreTone'
 import { composeRestaurantList, mergeRestaurantSources } from '../features/restaurants/favoriteRestaurants'
 import { isValidBounds, isWithinBounds, type ViewportBounds } from '../features/restaurants/viewportBounds'
+import type { RestaurantSummary } from '../features/restaurants/types'
 import scoreScoutLogo from '../assets/scorescout-logo.png'
 
 type RestaurantSort = 'score-desc' | 'score-asc' | 'inspection-desc' | 'name-asc'
 type MobileView = 'map' | 'list'
+
+const noRestaurants: RestaurantSummary[] = []
 
 function ThemeIcon({ theme }: { theme: 'light' | 'dark' }) {
   if (theme === 'dark') {
@@ -56,7 +59,14 @@ export function ExplorePage() {
   const target = cityCode ? { routeId: routeSuffix } : { facilityId: facilityId ?? routeSuffix }
   // A direct institutional link is included alongside the default category,
   // without broadening the whole list to every facility type.
-  const { restaurants, source, loading } = useRestaurants(debouncedQuery, includeAllFacilities, target)
+  const { restaurants, source, loading, matchedQuery } = useRestaurants(debouncedQuery, includeAllFacilities, target)
+  // Entering a search from the default browse view would otherwise show the
+  // full unfiltered browse list (mismatched by orders of magnitude) until the
+  // new search's own fetch resolves. Show nothing rather than the wrong thing
+  // for that specific transition; refining an existing search still shows its
+  // previous (still relevant) results while the refinement loads.
+  const isEnteringSearch = matchedQuery === '' && debouncedQuery.trim() !== ''
+  const effectiveRestaurants = isEnteringSearch ? noRestaurants : restaurants
   const { favoriteIds, favoriteRestaurants, toggleFavorite } = useFavorites()
   const { theme, toggleTheme } = useTheme()
   const [scoreMinimum, setScoreMinimum] = useState(50)
@@ -65,14 +75,15 @@ export function ExplorePage() {
   const [showFavorites, setShowFavorites] = useState(false)
   const [mobileView, setMobileView] = useState<MobileView>('map')
   const [bounds, setBounds] = useState<ViewportBounds | null>(null)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
   // The API returns every matching restaurant as a lightweight summary (see
   // useRestaurants), so score filtering and sorting below apply to the whole
   // matching population, not an arbitrary page of it. Saved snapshots are
   // merged separately so favorites cannot vanish with the current query.
-  const allRestaurants = useMemo(() => mergeRestaurantSources(restaurants, favoriteRestaurants), [restaurants, favoriteRestaurants])
-  const filtered = useMemo(() => restaurants.filter((restaurant) =>
+  const allRestaurants = useMemo(() => mergeRestaurantSources(effectiveRestaurants, favoriteRestaurants), [effectiveRestaurants, favoriteRestaurants])
+  const filtered = useMemo(() => effectiveRestaurants.filter((restaurant) =>
     restaurant.profileScore >= scoreMinimum && restaurant.profileScore <= scoreMaximum,
-  ), [restaurants, scoreMinimum, scoreMaximum])
+  ), [effectiveRestaurants, scoreMinimum, scoreMaximum])
   const savedRestaurants = useMemo(() => allRestaurants.filter(({ id }) => favoriteIds.has(id)), [allRestaurants, favoriteIds])
   const selected = useMemo(
     () => resolveSelectedRestaurant(allRestaurants, { facilityId, cityCode, restaurantKey }),
@@ -169,7 +180,7 @@ export function ExplorePage() {
             {query && <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">×</button>}
           </label>
           <div className="score-filter">
-            <span className="score-filter-label"><span>Inspection profile range</span><strong>{scoreMinimum === 50 && scoreMaximum === 100 ? 'Any' : `${scoreMinimum}–${scoreMaximum}`}</strong></span>
+            <span className="score-filter-label"><span>Inspection profile range</span><strong>{scoreMinimum === 50 && scoreMaximum === 100 ? 'All' : `${scoreMinimum}–${scoreMaximum}`}</strong></span>
             <div className="dual-range" style={{ '--range-start': minimumProgress, '--range-end': maximumProgress, '--range-color': scoreColor(scoreMaximum) } as CSSProperties}>
               <span className="dual-range-track" />
               <input className="range-minimum" type="range" min="50" max="100" step="1" value={scoreMinimum} onChange={(event) => setScoreMinimum(Math.min(Number(event.target.value), scoreMaximum - 1))} aria-label="Minimum inspection profile score" aria-valuetext={`${scoreMinimum} or above`} />
@@ -189,7 +200,7 @@ export function ExplorePage() {
             </select>
           </div>
         </div>
-        <RestaurantList restaurants={sortedRestaurants} selectedId={selectedId} favoriteIds={favoriteIds} favoritesOnly={showFavorites} onSelect={selectRestaurant} onToggleFavorite={handleToggleFavorite} />
+        <RestaurantList restaurants={sortedRestaurants} selectedId={selectedId} favoriteIds={favoriteIds} favoritesOnly={showFavorites} onSelect={selectRestaurant} onToggleFavorite={handleToggleFavorite} onHoverRestaurant={setHoveredId} />
         <footer>
           <details>
             <summary>About scores &amp; data</summary>
@@ -203,7 +214,7 @@ export function ExplorePage() {
           <span>{loading ? 'Loading Austin data…' : source === 'live' ? 'Data source: City of Austin' : 'Live data unavailable · Sample restaurants shown'}</span>
         </footer>
       </section>
-      <section className="map-region"><MapView restaurants={mapRestaurants} selectedId={selectedId} onSelect={selectRestaurant} onBoundsChange={setBounds} /><div className="legend"><span><i className="dot high" />90–100</span><span><i className="dot satisfactory" />80–89</span><span><i className="dot marginal" />70–79</span><span><i className="dot low" />Below 70</span></div></section>
+      <section className="map-region"><MapView restaurants={mapRestaurants} selectedId={selectedId} hoveredId={hoveredId} onSelect={selectRestaurant} onBoundsChange={setBounds} /><div className="legend"><span><i className="dot high" />90–100</span><span><i className="dot satisfactory" />80–89</span><span><i className="dot marginal" />70–79</span><span><i className="dot low" />Below 70</span></div></section>
       {selected && <RestaurantDetail restaurant={selectedDetail} name={selected.name} onClose={() => navigate('/')} />}
     </main>
   )

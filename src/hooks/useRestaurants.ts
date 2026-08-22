@@ -78,6 +78,10 @@ export function useRestaurants(searchQuery: string, includeAllFacilities: boolea
   )
   const [source, setSource] = useState<'fixture' | 'live'>('fixture')
   const [loading, setLoading] = useState(true)
+  // Which (trimmed) query `restaurants` currently reflects — lets a caller tell
+  // "still showing an older, unrelated result set" apart from "showing this
+  // query's own results, just possibly a beat behind the very latest keystroke."
+  const [matchedQuery, setMatchedQuery] = useState(() => searchQuery.trim())
 
   useEffect(() => {
     const trimmed = searchQuery.trim()
@@ -92,6 +96,7 @@ export function useRestaurants(searchQuery: string, includeAllFacilities: boolea
         // data that changes once a day — reuse it outright, no fetch at all.
         setRestaurants(cached.restaurants)
         setSource('live')
+        setMatchedQuery(trimmed)
         setLoading(false)
         return
       }
@@ -103,22 +108,26 @@ export function useRestaurants(searchQuery: string, includeAllFacilities: boolea
       if (cached) {
         setRestaurants(cached.restaurants)
         setSource('live')
+        setMatchedQuery(trimmed)
       }
       fetchRestaurants(trimmed || undefined, includeAllFacilities, { routeId: targetRouteId, facilityId: targetFacilityId }, controller.signal)
         .then((liveRestaurants) => {
           if (liveRestaurants.length || trimmed) {
             setRestaurants(liveRestaurants)
             setSource('live')
+            setMatchedQuery(trimmed)
             if (isBrowse) writeBrowseCache(liveRestaurants)
           } else {
             setRestaurants(fixtureSummaries)
             setSource('fixture')
+            setMatchedQuery(trimmed)
           }
         })
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === 'AbortError') return
           setRestaurants(fixtureSummaries)
           setSource('fixture')
+          setMatchedQuery(trimmed)
         })
         .finally(() => setLoading(false))
     }, 0)
@@ -128,5 +137,5 @@ export function useRestaurants(searchQuery: string, includeAllFacilities: boolea
     }
   }, [searchQuery, includeAllFacilities, targetRouteId, targetFacilityId, fixtureSummaries])
 
-  return { restaurants, source, loading }
+  return { restaurants, source, loading, matchedQuery }
 }

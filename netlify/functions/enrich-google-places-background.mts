@@ -31,43 +31,58 @@ export default async (request: Request) => {
   const candidates = await response.json() as RestaurantCandidate[]
   let matched = 0
   let reviewRequired = 0
+  let processed = 0
+  let lastRouteNumber = after
+  let stoppedEarly: string | null = null
   const decisions: Array<{ routeNumber: number; restaurant: string; confidence: number | null; matched: boolean }> = []
 
   for (const candidate of candidates) {
-    const match = await findGooglePlaceMatch({
-      name: candidate.name,
-      address: candidate.address,
-      latitude: candidate.latitude ?? undefined,
-      longitude: candidate.longitude ?? undefined,
-    }, apiKey)
+    let match: Awaited<ReturnType<typeof findGooglePlaceMatch>>
+    try {
+      match = await findGooglePlaceMatch({
+        name: candidate.name,
+        address: candidate.address,
+        latitude: candidate.latitude ?? undefined,
+        longitude: candidate.longitude ?? undefined,
+      }, apiKey)
+    } catch (error) {
+      // The demo key enforces a hard daily cap (not a per-second rate limit):
+      // once hit, every further call fails the same way for the rest of the
+      // day. Stop cleanly here rather than throwing through the remaining
+      // candidates, so `lastRouteNumber` reflects real progress and the next
+      // invocation (tomorrow, once the cap resets) resumes right after it.
+      stoppedEarly = error instanceof Error ? error.message : 'Google Places request failed'
+      break
+    }
     const place = match?.place
     if (!match || !place || match.requiresReview) {
       reviewRequired += 1
       decisions.push({ routeNumber: candidate.route_number, restaurant: candidate.name, confidence: match?.confidence ?? null, matched: false })
-      continue
+    } else {
+      await supabaseRequest('community_ratings?on_conflict=restaurant_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          restaurant_id: candidate.id,
+          source: 'Google Places',
+          source_business_id: place.id,
+          rating: place.rating,
+          review_count: place.userRatingCount,
+          source_url: place.googleMapsUri,
+          match_confidence: match.confidence,
+          matched_at: new Date().toISOString(),
+          refreshed_at: new Date().toISOString(),
+        }),
+      })
+      matched += 1
+      decisions.push({ routeNumber: candidate.route_number, restaurant: candidate.name, confidence: match.confidence, matched: true })
     }
-    await supabaseRequest('community_ratings?on_conflict=restaurant_id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({
-        restaurant_id: candidate.id,
-        source: 'Google Places',
-        source_business_id: place.id,
-        rating: place.rating,
-        review_count: place.userRatingCount,
-        source_url: place.googleMapsUri,
-        match_confidence: match.confidence,
-        matched_at: new Date().toISOString(),
-        refreshed_at: new Date().toISOString(),
-      }),
-    })
-    matched += 1
-    decisions.push({ routeNumber: candidate.route_number, restaurant: candidate.name, confidence: match.confidence, matched: true })
+    processed += 1
+    lastRouteNumber = candidate.route_number
   }
 
-  const lastRouteNumber = candidates.at(-1)?.route_number ?? after
-  console.log(JSON.stringify({ attempted: candidates.length, matched, reviewRequired, after, lastRouteNumber, decisions }))
-  return Response.json({ attempted: candidates.length, matched, reviewRequired, after, lastRouteNumber })
+  console.log(JSON.stringify({ attempted: processed, matched, reviewRequired, after, lastRouteNumber, stoppedEarly, decisions }))
+  return Response.json({ attempted: processed, matched, reviewRequired, after, lastRouteNumber, stoppedEarly })
 }
 
 export const config = { path: '/api/enrich-google-places' }

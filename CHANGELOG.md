@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed the detail panel's "How this was calculated" explanation text rendering nearly illegible in dark mode: it used a hardcoded light-mode gray instead of a theme-aware color.
 - Fixed the map's Reset and locate buttons rendering behind the detail panel (both sit at the same bottom-right corner) whenever a restaurant card was open. They're now hidden while the panel is open instead of sitting invisibly underneath it.
 - Fixed the map's Reset and locate buttons visually overlapping Leaflet's attribution strip on mobile and tablet-portrait widths; their bottom offset wasn't large enough to clear it at that breakpoint's tighter spacing. The score legend's bottom offset was raised to match, keeping it aligned with the buttons.
+- Enabled the previously-built Google Places rating enrichment in production (a free "demo" API key, so runs stay within its no-cost daily cap for now). Fixed the background job throwing away the rest of an in-progress batch the instant it hit that daily cap — it now stops cleanly and reports exactly how far it got, so the next run resumes right after instead of re-scanning from the start.
 
 ## [1.1.0] - 2026-08-20
 

@@ -110,6 +110,86 @@ test.describe('search responsiveness', () => {
   })
 })
 
+test.describe('search correctness during background refresh', () => {
+  // Direct coverage of the UX-review doc's "gap 5" spec: active query +
+  // current filtered results + background refresh + incoming live dataset.
+
+  test('keeps the typed query intact while entering a search from the browse view', async ({ page }) => {
+    await page.goto('/')
+    await waitForLoadToSettle(page)
+    await page.waitForTimeout(300)
+
+    const searchInput = page.locator('.sidebar input[aria-label="Search restaurants by name or address"]')
+    await searchInput.click()
+    await page.keyboard.type('marianella', { delay: 60 })
+
+    // The visible query must never be reset or altered by the background
+    // fetch/cache work happening underneath it.
+    await page.waitForSelector('.load-bar.active', { timeout: 2_000 })
+    for (let i = 0; i < 10; i++) {
+      await expect(searchInput).toHaveValue('marianella')
+      await page.waitForTimeout(50)
+    }
+    await expect(page.locator('.results-meta')).toContainText('1 places', { timeout: 5_000 })
+    await expect(searchInput).toHaveValue('marianella')
+  })
+
+  test('preserves previous correct results while refining an already-active search, rather than dropping to empty', async ({ page }) => {
+    await page.goto('/')
+    await waitForLoadToSettle(page)
+    await page.waitForTimeout(300)
+
+    const searchInput = page.locator('.sidebar input[aria-label="Search restaurants by name or address"]')
+    await searchInput.click()
+    await page.keyboard.type('starbuck', { delay: 80 })
+    // Wait for a full load cycle (active then inactive), not just "doesn't
+    // currently say Loading" — that can pass before the debounced fetch has
+    // even started, capturing a premature count.
+    await page.waitForSelector('.load-bar.active', { timeout: 2_000 })
+    await waitForLoadToSettle(page)
+    const settledText = await page.locator('.results-meta strong').innerText()
+    const settledCount = Number(settledText.match(/\d+/)?.[0] ?? 0)
+    expect(settledCount).toBeGreaterThan(0)
+
+    // Refining the query (not starting a fresh search from browse) should
+    // keep showing the previous, still-relevant results while the
+    // refinement loads — never drop to 0/empty just because a fetch is
+    // in flight. Only entering a search *from the unfiltered browse view*
+    // clears to empty (tested separately) — refinement-in-place must not.
+    await page.keyboard.type('s', { delay: 0 })
+    await page.waitForSelector('.load-bar.active', { timeout: 2_000 }).catch(() => {})
+    for (let i = 0; i < 10; i++) {
+      const text = await page.locator('.results-meta strong').innerText()
+      const count = Number(text.match(/\d+/)?.[0] ?? 0)
+      expect(count).toBeGreaterThan(0)
+      await page.waitForTimeout(40)
+    }
+  })
+
+  test('settles on the result for the final typed query, not a stale intermediate one', async ({ page }) => {
+    await page.goto('/')
+    await waitForLoadToSettle(page)
+    await page.waitForTimeout(300)
+
+    const searchInput = page.locator('.sidebar input[aria-label="Search restaurants by name or address"]')
+    // Fill several distinct queries in quick succession (fill(), not type(),
+    // to swap the whole value atomically and sidestep the OS-specific
+    // select-all shortcut) — each change's debounce cancels the previous,
+    // and useRestaurants aborts any fetch already in flight when a newer one
+    // supersedes it. If a stale response ever won the race, the final state
+    // would reflect an earlier query instead of "marianella".
+    await searchInput.fill('starbucks')
+    await page.waitForTimeout(20)
+    await searchInput.fill('mexta')
+    await page.waitForTimeout(20)
+    await searchInput.fill('marianella')
+
+    await expect(searchInput).toHaveValue('marianella')
+    await expect(page.locator('.results-meta')).toContainText('1 places', { timeout: 5_000 })
+    await expect(page.locator('.restaurant-row').first()).toContainText('Marianella')
+  })
+})
+
 test.describe('typing responsiveness', () => {
   test('main-thread long tasks during a typing burst stay within budget', async ({ page }) => {
     await collectLongTasks(page)

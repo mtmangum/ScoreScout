@@ -125,8 +125,19 @@ export function useRestaurants(searchQuery: string, includeAllFacilities: boolea
         })
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === 'AbortError') return
-          setRestaurants(fixtureSummaries)
-          setSource('fixture')
+          // A real (if stale) cache beats fake sample data for a returning
+          // visitor — a transient fetch failure (e.g. a cold connection pool
+          // after the site sat idle) shouldn't make their own browser's
+          // last-known-good data disappear in favor of obviously-fake
+          // restaurants. Fixtures are the fallback only when there's truly
+          // nothing else to show.
+          if (cached) {
+            setRestaurants(cached.restaurants)
+            setSource('live')
+          } else {
+            setRestaurants(fixtureSummaries)
+            setSource('fixture')
+          }
           setMatchedQuery(trimmed)
         })
         .finally(() => setLoading(false))

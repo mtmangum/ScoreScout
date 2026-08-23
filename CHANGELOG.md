@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-08-23
+
 ### Added
 
 - Added an automated scan for restaurants sharing an exact normalized name and address (`scripts/find-name-address-duplicates.ts`), and flagged the 28 confirmed matches it found in production as canonical/duplicate pairs (e.g. the two Paris Baguette facility IDs at the same address) — previously every `restaurant_duplicate_rules` entry was found and entered by hand, one at a time.

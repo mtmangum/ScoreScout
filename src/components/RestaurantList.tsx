@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { RestaurantSummary } from '../features/restaurants/types'
 import { scoreTone } from '../features/restaurants/scoreTone'
@@ -41,6 +41,17 @@ export const RestaurantList = memo(function RestaurantList({ restaurants, select
     overscan: 8,
   })
 
+  // Selecting a map marker lands here with a selection the list hasn't
+  // scrolled to yet — a row selected by clicking it in the list, on the
+  // other hand, is already on screen, so the "already visible" check below
+  // keeps this from re-centering the list out from under that click.
+  const selectedIndex = scrolledRestaurants.findIndex((restaurant) => restaurant.id === selectedId)
+  useEffect(() => {
+    if (selectedIndex < 0) return
+    const isAlreadyVisible = rowVirtualizer.getVirtualItems().some((item) => item.index === selectedIndex)
+    if (!isAlreadyVisible) rowVirtualizer.scrollToIndex(selectedIndex, { align: 'center' })
+  }, [selectedIndex, rowVirtualizer])
+
   if (!restaurants.length) return <div className="empty-state">No restaurants match these filters.</div>
 
   const restaurantRow = (restaurant: RestaurantSummary) => (
@@ -51,7 +62,7 @@ export const RestaurantList = memo(function RestaurantList({ restaurants, select
       onFocus={() => onHoverRestaurant?.(restaurant.id)}
       onBlur={() => onHoverRestaurant?.(null)}
     >
-      <button className="restaurant-row-main" onClick={() => onSelect(restaurant.id)}>
+      <button className="restaurant-row-main" onClick={() => onSelect(restaurant.id)} aria-current={selectedId === restaurant.id ? 'true' : undefined}>
         <i className={`row-dot ${scoreTone(restaurant.profileScore)}`} aria-hidden="true" />
         <span className="row-copy"><strong>{formatFacilityName(restaurant.name)}</strong><small>Latest: {restaurant.latestInspection.score} · {monthFormatter.format(new Date(restaurant.latestInspection.date))}</small></span>
         <span className={`row-score ${scoreTone(restaurant.profileScore)}`}><strong>{restaurant.profileScore}</strong><small>Overall</small></span>

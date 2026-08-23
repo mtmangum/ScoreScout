@@ -244,9 +244,12 @@ File: `netlify/functions/enrich-google-places-background.mts`
 - Searches Google Places (New), scores name/address/location similarity (using existing coordinates for location bias when available), and accepts only confidence `>= 0.85`.
 - Accepted matches upsert a Google Places community rating only; it no longer writes `latitude`/`longitude` (Census geocoding owns coordinates now).
 - Rejected/uncertain matches are logged for review.
+- On any per-candidate failure (e.g. the API key's rate limit), the loop stops cleanly instead of throwing — `stoppedEarly` and `lastRouteNumber` in the response/logs say exactly how far that invocation got, so the next call resumes with `after=<lastRouteNumber>` instead of re-scanning from the start. (Added 2026-08-23 after an uncaught 429 was silently discarding the rest of a batch — see below.)
 - Matching code and tests live in `scripts/lib/googlePlaces.ts` and `scripts/lib/googlePlaces.test.ts`.
 
-Recent controlled enrichment (pre-decoupling) used about 120 Google calls and produced 17 accepted matches. Many plausible matches scored around `0.78`; tune matching carefully before scaling. Google Places usage can incur cost. Do not run large enrichment batches or exceed the agreed free allowance without explicit user approval.
+**Current status (2026-08-23):** `GOOGLE_PLACES_API_KEY` and `IMPORT_SECRET` are now set in Netlify production and the pipeline is live end-to-end. Deliberately running on Google's free **Maps Demo Key** (no billing account, $0 cost) rather than a paid key, per explicit user choice — the code's field mask (`rating`, `userRatingCount`) would bill as the pricier "Text Search Enterprise" SKU (~$35/1,000 calls beyond a 1,000/month free cap) on a real key; the demo key instead has a small daily cap that just refuses further requests (no charge) once hit, and is documented by Google as not intended for production use. `community_ratings` has 38 rows as of this writing (17 pre-existing from earlier dev-only testing, 21 from production runs on 2026-08-23); ~6,444 of ~6,500 restaurants remain unmatched. Resume cursor: last successfully-processed `route_number` is **468** — trigger `/api/enrich-google-places?limit=<n>&after=468` to continue. Recheck live `community_ratings`/`restaurants_needing_rating` counts before assuming these numbers are current; this will need to be re-triggered roughly daily (no cron currently wired up) until the backlog clears or the user decides to switch to a paid key.
+
+Many plausible matches score around `0.78` (below the `0.85` acceptance threshold); tune matching carefully before scaling. Do not run large enrichment batches or switch to a paid, higher-volume key without explicit user approval.
 
 ## Inspection History Profile v1
 

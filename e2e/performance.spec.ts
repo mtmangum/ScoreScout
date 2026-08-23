@@ -14,6 +14,30 @@ async function waitForLoadToSettle(page: Page) {
   await page.waitForFunction(() => !document.querySelector('.load-bar.active'), { timeout: 15_000 })
 }
 
+// Reproduces a *returning* visitor: useRestaurants seeds its initial state
+// from this cache (see src/hooks/useRestaurants.ts), so a fresh Playwright
+// context — which otherwise starts with empty localStorage every test, unlike
+// a real browser that's visited before — needs it planted before the app's
+// own scripts run in order to exercise the "cached browse data already
+// present at mount" precondition at all.
+async function seedFreshBrowseCache(page: Page, count: number) {
+  await page.addInitScript((seedCount: number) => {
+    const restaurants = Array.from({ length: seedCount }, (_, i) => ({
+      id: `seed-${i}`,
+      cityCode: 'AUS',
+      routeId: String(i),
+      facilityId: String(1_000_000 + i),
+      facilityCategory: 'other',
+      name: `Seed Restaurant ${i}`,
+      latitude: 30.27 + (i % 100) * 0.001,
+      longitude: -97.74 + (i % 100) * 0.001,
+      profileScore: 80 + (i % 20),
+      latestInspection: { score: 80 + (i % 20), date: '2026-05-01' },
+    }))
+    localStorage.setItem('scoreScout:lastBrowseRestaurants:v2', JSON.stringify({ restaurants, cachedAt: Date.now() }))
+  }, count)
+}
+
 async function collectLongTasks(page: Page) {
   await page.addInitScript(() => {
     ;(window as unknown as { __longTasks: number[] }).__longTasks = []
@@ -113,6 +137,43 @@ test.describe('search responsiveness', () => {
 test.describe('search correctness during background refresh', () => {
   // Direct coverage of the UX-review doc's "gap 5" spec: active query +
   // current filtered results + background refresh + incoming live dataset.
+
+  test('never shows a mismatched unfiltered count when typing starts before the initial load settles', async ({ page }) => {
+    // Matches the real report: a returning visitor with cached browse data
+    // (~2,000+ restaurants) types a search immediately on page load.
+    await seedFreshBrowseCache(page, 2000)
+    await page.goto('/')
+    // Deliberately do NOT wait for the initial load to settle first — this
+    // reproduces typing a search the instant the page appears, before the
+    // default browse fetch has resolved. Earlier this only guarded the
+    // window after the debounce fired (load-bar active); the actual bug
+    // lived *before* that, in the debounce window itself: the input already
+    // showed the typed text, but the "hide stale data" check was keyed off
+    // the debounced value instead of the raw one, so the old unfiltered
+    // count stayed on screen the whole time the debounce was pending.
+    const searchInput = page.locator('.sidebar input[aria-label="Search restaurants by name or address"]')
+    await searchInput.click()
+    // fill(), not type() with a per-character delay: the whole word has to
+    // land in the input near-instantly (as a fast typist or paste would),
+    // well inside the 300ms debounce window, so the sampling loop below
+    // actually overlaps the window where the debounce is still pending —
+    // character-by-character typing with any real delay finishes typing
+    // *after* the debounce has already fired, which is exactly how the
+    // first version of this test missed the bug entirely.
+    await searchInput.fill('starbucks')
+
+    for (let i = 0; i < 40; i++) {
+      const text = await page.locator('.results-meta strong').innerText().catch(() => '')
+      const count = Number(text.match(/\d+/)?.[0] ?? 0)
+      // "starbucks" matches ~45 places in this dataset — a few thousand
+      // would mean the unfiltered browse population is showing while the
+      // input already reads "starbucks".
+      expect(count, `sample ${i}: results-meta read "${text}" while the input already shows "starbucks"`).toBeLessThan(200)
+      await page.waitForTimeout(10)
+    }
+
+    await expect(page.locator('.results-meta')).toContainText('Live Austin data', { timeout: 10_000 })
+  })
 
   test('keeps the typed query intact while entering a search from the browse view', async ({ page }) => {
     await page.goto('/')

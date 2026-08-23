@@ -65,7 +65,13 @@ export function ExplorePage() {
   // new search's own fetch resolves. Show nothing rather than the wrong thing
   // for that specific transition; refining an existing search still shows its
   // previous (still relevant) results while the refinement loads.
-  const isEnteringSearch = matchedQuery === '' && debouncedQuery.trim() !== ''
+  //
+  // Keyed off the raw `query`, not `debouncedQuery`: the input already shows
+  // the new text the instant a key is pressed, so the stale-data check has to
+  // react just as instantly — otherwise the old unfiltered count stays on
+  // screen for the entire debounce window, visibly contradicting what's
+  // already typed. The debounce still governs only the actual fetch below.
+  const isEnteringSearch = matchedQuery === '' && query.trim() !== ''
   const effectiveRestaurants = isEnteringSearch ? noRestaurants : restaurants
   const { favoriteIds, favoriteRestaurants, toggleFavorite } = useFavorites()
   const { theme, toggleTheme } = useTheme()

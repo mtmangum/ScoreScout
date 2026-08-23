@@ -4,11 +4,11 @@ import { formatFacilityName } from '../features/restaurants/facilityName'
 import { complianceTier } from '../features/restaurants/complianceTier'
 import { ScoreBadge } from './ScoreBadge'
 
-interface RestaurantDetailProps { restaurant: Restaurant | null; name: string; onClose: () => void }
+interface RestaurantDetailProps { restaurant: Restaurant | null; name: string; failed?: boolean; onRetry?: () => void; onClose: () => void }
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-export function RestaurantDetail({ restaurant, name, onClose }: RestaurantDetailProps) {
+export function RestaurantDetail({ restaurant, name, failed = false, onRetry, onClose }: RestaurantDetailProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
   const titleId = useId()
@@ -46,7 +46,14 @@ export function RestaurantDetail({ restaurant, name, onClose }: RestaurantDetail
         <button ref={closeButtonRef} className="close-button" onClick={onClose} aria-label="Close details">×</button>
         <p className="eyebrow">Inspection history</p>
         <h2 id={titleId}>{formatFacilityName(name)}</h2>
-        <p className="address">Loading details…</p>
+        {failed ? (
+          <>
+            <p className="address">Couldn't load details — check your connection and try again.</p>
+            {onRetry && <button type="button" className="retry-button" onClick={onRetry}>Retry</button>}
+          </>
+        ) : (
+          <p className="address">Loading details…</p>
+        )}
       </aside>
     )
   }

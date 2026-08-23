@@ -30,6 +30,23 @@ interface ExplorerRow {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+// Cross-region latency (this function runs in Ohio, Supabase runs in Montreal
+// — see CHANGELOG) leaves little margin: a single slow/dropped request used to
+// fail the whole endpoint, including every parallel page of a browse request.
+// A couple of quick retries absorb a transient blip without meaningfully
+// slowing down the common case where nothing actually failed.
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3, delayMs = 150) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn()
+    } catch (error) {
+      if (attempt === attempts) throw error
+      await new Promise((resolve) => setTimeout(resolve, delayMs * attempt))
+    }
+  }
+  throw new Error('unreachable')
+}
+
 function toDetail(row: ExplorerRow) {
   return {
     id: row.id,
@@ -89,7 +106,7 @@ export default async (request: Request) => {
     // selected, rather than carried by every row in the browse/search list.
     if (detailId && uuidPattern.test(detailId)) {
       const query = new URLSearchParams({ select: '*', id: `eq.${detailId}`, limit: '1' })
-      const response = await supabaseRequest(`restaurant_explorer_classified?${query}`)
+      const response = await withRetry(() => supabaseRequest(`restaurant_explorer_classified?${query}`))
       const rows = await response.json() as ExplorerRow[]
       return Response.json({ restaurants: rows.map(toDetail), source: 'live' }, { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } })
     }
@@ -98,7 +115,7 @@ export default async (request: Request) => {
     // detail is fetched separately only when a favorite's card is opened.
     if (requestedIds.length > 0) {
       const query = new URLSearchParams({ select: '*', id: `in.(${requestedIds.join(',')})`, limit: String(requestedIds.length) })
-      const response = await supabaseRequest(`restaurant_explorer_classified?${query}`)
+      const response = await withRetry(() => supabaseRequest(`restaurant_explorer_classified?${query}`))
       const rows = await response.json() as ExplorerRow[]
       return Response.json({ restaurants: rows.map(toSummary), source: 'live' }, { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } })
     }
@@ -136,7 +153,7 @@ export default async (request: Request) => {
     const maxPageIndex = rowCeiling / pageSize
     const fetchPage = async (pageIndex: number) => {
       const offset = pageIndex * pageSize
-      const response = await supabaseRequest(`restaurant_explorer_classified?${query}`, { headers: { Range: `${offset}-${offset + pageSize - 1}` } })
+      const response = await withRetry(() => supabaseRequest(`restaurant_explorer_classified?${query}`, { headers: { Range: `${offset}-${offset + pageSize - 1}` } }))
       return await response.json() as ExplorerRow[]
     }
 

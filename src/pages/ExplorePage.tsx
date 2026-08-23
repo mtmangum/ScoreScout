@@ -98,7 +98,7 @@ export function ExplorePage() {
   // The list/map only ever hold lightweight summaries; a selected restaurant's
   // full record (inspection history, community rating, etc.) is fetched on
   // demand here so it isn't carried by every row just in case it gets opened.
-  const { detail: selectedDetail } = useRestaurantDetail(selected, source)
+  const { detail: selectedDetail, failed: selectedDetailFailed, retry: retrySelectedDetail } = useRestaurantDetail(selected, source)
   const selectedId = selected?.id ?? null
   const browseRestaurants = useMemo(() => selected && !filtered.some(({ id }) => id === selected.id)
     ? [...filtered, selected]
@@ -221,7 +221,7 @@ export function ExplorePage() {
         </footer>
       </section>
       <section className="map-region"><MapView restaurants={mapRestaurants} selectedId={selectedId} hoveredId={hoveredId} onSelect={selectRestaurant} onBoundsChange={setBounds} /><div className="legend"><span><i className="dot high" />90–100</span><span><i className="dot satisfactory" />80–89</span><span><i className="dot marginal" />70–79</span><span><i className="dot low" />Below 70</span></div></section>
-      {selected && <RestaurantDetail restaurant={selectedDetail} name={selected.name} onClose={() => navigate('/')} />}
+      {selected && <RestaurantDetail restaurant={selectedDetail} name={selected.name} failed={selectedDetailFailed} onRetry={retrySelectedDetail} onClose={() => navigate('/')} />}
     </main>
   )
 }

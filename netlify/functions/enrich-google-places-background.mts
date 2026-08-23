@@ -70,5 +70,4 @@ export default async (request: Request) => {
   return Response.json({ attempted: candidates.length, matched, reviewRequired, after, lastRouteNumber })
 }
 
-// Pinned to Montreal (yul) to match Supabase's ca-central-1 region.
-export const config = { path: '/api/enrich-google-places', region: 'yul' }
+export const config = { path: '/api/enrich-google-places' }

@@ -13,6 +13,11 @@ supabase/.temp
 # Local netlify dev artifact (Deno edge function runtime)
 deno.lock
 
+# Playwright perf test output (npm run test:perf)
+test-results
+playwright-report
+blob-report
+
 # Local agent/session notes
 PROJECT_STATE.md
 AGENTS.md

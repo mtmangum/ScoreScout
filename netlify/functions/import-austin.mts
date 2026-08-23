@@ -114,4 +114,6 @@ export default async () => {
   }
 }
 
-export const config = { schedule: '0 7 * * *' }
+// Pinned to Montreal (yul) to match Supabase's ca-central-1 region — this
+// job does heavy batched reads/writes against Supabase.
+export const config = { schedule: '0 7 * * *', region: 'yul' }

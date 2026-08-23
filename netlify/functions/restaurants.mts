@@ -171,4 +171,8 @@ export default async (request: Request) => {
   }
 }
 
-export const config = { path: '/api/restaurants' }
+// Pinned to Montreal (yul) to match Supabase's ca-central-1 region — this
+// function's default-browse fetch does several parallel Supabase round
+// trips per request, so cross-region latency (previously the us-east-2
+// default) compounds noticeably, especially on a cold start.
+export const config = { path: '/api/restaurants', region: 'yul' }

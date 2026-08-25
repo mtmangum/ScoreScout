@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Enabled Row-Level Security on `data_sources` (Supabase flagged it as publicly readable/writable — it was missed when RLS was enabled on the other tables in the initial schema). It's a service-role-only import log with no anon/authenticated access, so no policies were needed and nothing client-facing changes.
+
 ## [1.2.0] - 2026-08-23
 
 ### Added

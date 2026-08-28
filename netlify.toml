@@ -5,6 +5,67 @@
 [functions]
   directory = "netlify/functions"
 
+# Common vulnerability-scanner probe paths (WordPress, env files, etc.).
+# This is not a WordPress site; return 404 instead of serving the SPA so these
+# bot hits stop counting as pageviews and eating bandwidth. Must stay above the
+# catch-all below — Netlify applies the first matching rule.
+[[redirects]]
+  from = "/wp-admin/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/wp-login.php"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/wp-includes/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/wp-content/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/xmlrpc.php"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/wordpress/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/wp/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/.env"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/vendor/*"
+  to = "/index.html"
+  status = 404
+
+# Geo-block: this is an Austin, TX restaurant-inspection site with no legitimate
+# audience in these regions, and they account for most of the scanner/bot noise
+# in the Netlify logs. GeoIP is resolved at Netlify's edge (no function cost) and
+# is evadable via VPN, so this trims volume rather than being a security control.
+# Must stay above the catch-all.
+[[redirects]]
+  from = "/*"
+  to = "/geo-blocked.html"
+  status = 451
+  force = true
+  conditions = {Country = ["cn", "in", "ru"]}
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

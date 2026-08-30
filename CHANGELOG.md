@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Cut Supabase egress on the browse/search endpoint. `/api/restaurants` was fetching `select=*` from `restaurant_explorer_classified` for every one of ~4,850 rows on each uncached load, then discarding ~80% of each row (inspection-history jsonb, community ratings, address, profile breakdown, the filter-only `search_text` column) before responding — the browse list and map only ever use the lightweight summary shape. It now selects just those summary columns, deriving the latest inspection from the view's dedicated `latest_official_score` / `latest_inspection_date` instead of the fat `inspections` array. Measured against production: ~1.27 MB → ~0.35 MB per 1,000-row page (−72%), ~6.2 MB → ~1.7 MB per full browse. The client-facing response is byte-for-byte unchanged; on-demand detail fetches still return the full record.
+- `/api/restaurants` browse/search responses now carry `Netlify-CDN-Cache-Control: public, durable, s-maxage=3600, stale-while-revalidate=86400` (up from a 5-minute `s-maxage`). Austin data is re-imported at most once a day, so the edge can serve it far longer; `durable` keeps one shared copy across all edge nodes, so a cache miss — the only request that reaches Supabase — happens roughly once an hour per query variant instead of on every cold client. Browser `Cache-Control` stays at `max-age=60`.
+
 ### Fixed
 
 - Vulnerability-scanner probe paths (`/wp-admin/*`, `/wp-login.php`, `/xmlrpc.php`, `/.env`, etc.) now return 404 in `netlify.toml` instead of being caught by the SPA `/*` rewrite and served `index.html` with a 200. Bot traffic for these paths was showing up as the site's most-viewed "page" in Netlify analytics and counting against bandwidth. This is not a WordPress site; nothing was ever exposed.

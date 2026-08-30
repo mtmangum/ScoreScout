@@ -25,6 +25,8 @@ interface FakeRow {
   weighted_history_score: number
   consistency_adjustment: number
   trend_adjustment: number
+  latest_official_score: number
+  latest_inspection_date: string
   inspections: Array<{ id: string; date: string; score: number; processDescription: string }>
 }
 
@@ -49,6 +51,8 @@ function makeRow(index: number, nameGroup: number): FakeRow {
     weighted_history_score: 80,
     consistency_adjustment: 0,
     trend_adjustment: 0,
+    latest_official_score: 80,
+    latest_inspection_date: '2026-01-01',
     inspections: [{ id: `insp-${index}`, date: '2026-01-01', score: 80, processDescription: 'Routine Inspection' }],
   }
 }
@@ -135,6 +139,9 @@ describe('GET /api/restaurants (browse/summary mode)', () => {
     const row = payload.restaurants[0]
     expect(row).toHaveProperty('profileScore')
     expect(row).toHaveProperty('latestInspection')
+    // Derived from the view's dedicated latest_* columns, not the (no longer
+    // selected) inspections jsonb array.
+    expect(row.latestInspection).toEqual({ score: 80, date: '2026-01-01' })
     expect(row).not.toHaveProperty('inspections')
     expect(row).not.toHaveProperty('profile')
     expect(row).not.toHaveProperty('address')

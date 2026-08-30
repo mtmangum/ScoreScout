@@ -17,6 +17,8 @@ interface ExplorerRow {
   weighted_history_score: number
   consistency_adjustment: number
   trend_adjustment: number
+  latest_official_score: number
+  latest_inspection_date: string
   inspections: Array<{ id: string; date: string; score: number; processDescription: string }>
   community_source?: 'Google Places'
   source_business_id?: string
@@ -88,7 +90,7 @@ function toSummary(row: ExplorerRow) {
     latitude: row.latitude,
     longitude: row.longitude,
     profileScore: Number(row.profile_score),
-    latestInspection: { score: Number(row.inspections[0].score), date: row.inspections[0].date },
+    latestInspection: { score: Number(row.latest_official_score), date: row.latest_inspection_date },
   }
 }
 
@@ -135,7 +137,16 @@ export default async (request: Request) => {
     // total order — without it, rows sharing a name aren't guaranteed a stable
     // order across separate query executions and can be duplicated or skipped
     // at a page boundary.
-    const query = new URLSearchParams({ select: '*', latitude: 'not.is.null', longitude: 'not.is.null', order: 'name.asc,id.asc' })
+    // Only the columns toSummary actually returns — the browse list and map
+    // never touch inspection history, community ratings, addresses or the
+    // profile breakdown (those load with the on-demand detail fetch). Pulling
+    // `select=*` for every one of ~6,500 rows on each uncached load was the
+    // dominant driver of Supabase egress; the fat `inspections` jsonb array and
+    // `search_text` (a filter-only column) were the worst offenders.
+    // `search_text` / `route_aliases` / `facility_aliases` stay usable as
+    // PostgREST filters below without being selected.
+    const summaryColumns = 'id,facility_id,city_code,route_id,route_aliases,facility_aliases,facility_category,name,latitude,longitude,profile_score,latest_official_score,latest_inspection_date'
+    const query = new URLSearchParams({ select: summaryColumns, latitude: 'not.is.null', longitude: 'not.is.null', order: 'name.asc,id.asc' })
     const visibilityFilters = ['facility_category.eq.other']
     if (targetRoute) visibilityFilters.push(`route_id.eq.${targetRoute}`, `route_aliases.cs.["${targetRoute}"]`)
     if (targetFacility) visibilityFilters.push(`facility_id.eq.${targetFacility}`, `facility_aliases.cs.["${targetFacility}"]`)
@@ -182,7 +193,20 @@ export default async (request: Request) => {
       nextPageIndex += waveIndexes.length
       keepGoing = wavePages[wavePages.length - 1].length === pageSize
     }
-    return Response.json({ restaurants: rows.map(toSummary), source: 'live' }, { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } })
+    // Austin data is re-imported at most once a day (import-austin.mts), so the
+    // browse/search result set is safe to serve from Netlify's edge for far
+    // longer than the old 5-minute s-maxage. `durable` keeps one shared copy
+    // across every edge node (not one fetch per POP), and stale-while-revalidate
+    // means a cache miss is the only request that ever reaches this function —
+    // and through it, Supabase. This is what collapses egress once the payload
+    // itself is trimmed. Keyed on the full URL, so each q/target variant caches
+    // independently.
+    return Response.json({ restaurants: rows.map(toSummary), source: 'live' }, {
+      headers: {
+        'Cache-Control': 'public, max-age=60',
+        'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=3600, stale-while-revalidate=86400',
+      },
+    })
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : 'Unable to load restaurants' }, { status: 503 })
   }

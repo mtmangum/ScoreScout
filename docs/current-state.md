@@ -293,6 +293,8 @@ Main objects:
 
 PostGIS stores restaurant locations as geography points. Public read-only RLS policies exist on the four user-facing tables. Anonymous/authenticated roles receive select access to those tables and the explorer views. Server-side writes use the Supabase secret key.
 
+Security Advisor: the `RLS Disabled in Public` finding on `public.spatial_ref_sys` (shows as 1 error) cannot be fixed or dismissed on this project, and is accepted as-is. It's PostGIS's static SRID reference catalog, owned by the extension, so `alter table ... enable row level security` fails with `must be owner of table spatial_ref_sys` (attempted 2026-09-07 via migration `202609070001`, since removed); `comment on table` for a `@supabase-lint-ignore` marker hits the same ownership wall, and this Supabase build has no UI to dismiss the lint. The table holds only public EPSG coordinate-system definitions (no application or user data) and all app DB access goes through the service key regardless. Do not re-attempt a migration or spend more time on it.
+
 ## Environment variables
 
 Required Netlify server variables:

@@ -54,6 +54,45 @@
   to = "/index.html"
   status = 404
 
+# Env-file / VCS / cloud-credential probes. The exact "/.env" rule above misses
+# variants (/.env.staging, /.env.backup) and nested copies (/backend/.env,
+# /src/.env.local), which fell through to the SPA and were served index.html
+# with a 200 — counted as pageviews in Netlify analytics.
+[[redirects]]
+  from = "/.env.*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/:a/.env"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/:a/:b/.env"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/:a/.env.*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/:a/:b/.env.*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/.git/*"
+  to = "/index.html"
+  status = 404
+
+[[redirects]]
+  from = "/.aws/*"
+  to = "/index.html"
+  status = 404
+
 # Geo-block: this is an Austin, TX restaurant-inspection site with no legitimate
 # audience in these regions, and they account for most of the scanner/bot noise
 # in the Netlify logs. GeoIP is resolved at Netlify's edge (no function cost) and

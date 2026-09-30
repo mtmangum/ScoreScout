@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Env-file scanner probes beyond the exact `/.env` path (`/.env.staging`, `/.env.backup`, `/backend/.env`, `/src/.env.local`, etc.), plus `/.git/*` and `/.aws/*`, now return 404 in `netlify.toml` instead of falling through to the SPA rewrite and being served `index.html` with a 200. They were showing up as "pageviews" in Netlify analytics.
+
+### Added
+
+- `public/robots.txt` disallowing `/api/`. Previously `/robots.txt` fell through to the SPA and returned HTML with a 200.
+
 ## [1.2.1] - 2026-09-07
 
 ### Changed

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
 ### Changed
 
 - The Inspection History Profile is now clamped to the lowest and highest official score it is built from. Previously a declining history could produce a profile below every individual inspection (e.g. recent scores 70, 74, 77 → 69), which also pushed the restaurant into the red "Below 70" band when its latest official score was 70. Applies to the nightly import (takes effect at the next run) and, via migration `202609300001`, the SQL profile refresh.

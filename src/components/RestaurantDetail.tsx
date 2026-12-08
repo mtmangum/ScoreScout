@@ -100,7 +100,7 @@ export function RestaurantDetail({ restaurant, name, failed = false, onRetry, on
             onClick={() => setTierExpanded((expanded) => !expanded)}
           >
             <span className={`tier-dot tier-dot-${tier.tone}`} aria-hidden="true" />
-            <span className="tier-toggle-label">Latest inspection: {tier.label}</span>
+            <span className="tier-toggle-label" title="Based on the latest official inspection score">Latest: {tier.label}</span>
             <span className={`tier-toggle-arrow${tierExpanded ? ' expanded' : ''}`} aria-hidden="true">▾</span>
           </button>
           {tierExpanded && <p className="tier-description">{tier.description}</p>}

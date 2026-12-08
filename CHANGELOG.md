@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The compliance-tier toggle in the detail panel wrapped and centered awkwardly after the "Latest inspection:" prefix was added. The label is now "Latest: …" and left-aligned.
+
 ## [1.3.0] - 2026-12-08
 
 ### Changed

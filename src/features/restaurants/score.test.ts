@@ -16,6 +16,17 @@ describe('calculateProfile', () => {
     expect(calculateProfile([90, 90, 90, 90, 20])).toMatchObject({ score: 90, confidence: 'High' })
   })
 
+  it('never falls below the lowest official score it was built from', () => {
+    // Unclamped this is 69.4: a declining trend pushes it under every score.
+    expect(calculateProfile([70, 74, 77, 87]).score).toBe(70)
+    expect(calculateProfile([70, 74, 77]).score).toBe(70)
+  })
+
+  it('never rises above the highest official score it was built from', () => {
+    expect(calculateProfile([100, 100, 100, 100]).score).toBe(100)
+    expect(calculateProfile([95, 80, 80, 80]).score).toBeLessThanOrEqual(95)
+  })
+
   it('rejects missing and out-of-range scores', () => {
     expect(() => calculateProfile([])).toThrow()
     expect(() => calculateProfile([101])).toThrow()

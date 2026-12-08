@@ -33,10 +33,16 @@ export function calculateProfile(scoresNewestFirst: number[]): ProfileBreakdown 
     ? (values[0] - values.at(-1)!) / (values.length - 1)
     : 0
   const trendAdjustment = Math.max(-3, Math.min(3, rawTrend * 0.65))
-  const score = Math.round(Math.max(0, Math.min(
-    100,
-    weightedHistoryScore + consistencyAdjustment + trendAdjustment,
-  )))
+  // The profile summarizes official scores, so it must never read worse than the
+  // worst (or better than the best) official score it was built from. Without
+  // this, a declining history could land below every individual inspection.
+  const score = Math.round(Math.max(
+    Math.min(...values),
+    Math.min(
+      Math.max(...values),
+      weightedHistoryScore + consistencyAdjustment + trendAdjustment,
+    ),
+  ))
 
   return {
     score,

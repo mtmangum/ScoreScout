@@ -64,8 +64,8 @@ export const RestaurantList = memo(function RestaurantList({ restaurants, select
     >
       <button className="restaurant-row-main" onClick={() => onSelect(restaurant.id)} aria-current={selectedId === restaurant.id ? 'true' : undefined}>
         <i className={`row-dot ${scoreTone(restaurant.profileScore)}`} aria-hidden="true" />
-        <span className="row-copy"><strong>{formatFacilityName(restaurant.name)}</strong><small>Latest: {restaurant.latestInspection.score} · {monthFormatter.format(new Date(restaurant.latestInspection.date))}</small></span>
-        <span className={`row-score ${scoreTone(restaurant.profileScore)}`}><strong>{restaurant.profileScore}</strong><small>Overall</small></span>
+        <span className="row-copy"><strong>{formatFacilityName(restaurant.name)}</strong><small>Latest official: {restaurant.latestInspection.score} · {monthFormatter.format(new Date(restaurant.latestInspection.date))}</small></span>
+        <span className={`row-score ${scoreTone(restaurant.profileScore)}`} title="History score: ScoreScout's summary of recent official inspection scores. Not an official score."><strong>{restaurant.profileScore}</strong><small>History</small></span>
       </button>
       <button className={`favorite-button ${favoriteIds.has(restaurant.id) ? 'active' : ''}`} type="button" onClick={() => onToggleFavorite(restaurant.id)} aria-pressed={favoriteIds.has(restaurant.id)} aria-label={`${favoriteIds.has(restaurant.id) ? 'Remove' : 'Save'} ${formatFacilityName(restaurant.name)}`}><span aria-hidden="true">{favoriteIds.has(restaurant.id) ? '★' : '☆'}</span></button>
     </div>

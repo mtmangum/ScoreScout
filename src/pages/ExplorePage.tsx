@@ -13,6 +13,7 @@ import { scoreTone } from '../features/restaurants/scoreTone'
 import { composeRestaurantList, mergeRestaurantSources } from '../features/restaurants/favoriteRestaurants'
 import { isValidBounds, isWithinBounds, type ViewportBounds } from '../features/restaurants/viewportBounds'
 import type { RestaurantSummary } from '../features/restaurants/types'
+import { reportErrorUrl } from '../features/restaurants/links'
 import scoreScoutLogo from '../assets/scorescout-logo.png'
 
 type RestaurantSort = 'score-desc' | 'score-asc' | 'inspection-desc' | 'name-asc'
@@ -210,14 +211,15 @@ export function ExplorePage() {
         <footer>
           <details>
             <summary>About scores &amp; data</summary>
-            <p>Inspection results are snapshots of conditions observed by Austin Public Health. The profile summarizes available history and is not an independent food-safety determination.</p>
+            <p>Inspection results are snapshots of conditions observed by Austin Public Health. The History score is calculated by ScoreScout from recent official scores. It is not an official score and not an independent food-safety determination.</p>
+            <p>See something wrong or out of date? <a href={reportErrorUrl} target="_blank" rel="noreferrer">Report an error</a>.</p>
             <p>Community ratings reflect customer sentiment and are separate from official inspections. Preview ratings are fixture data until Google Places is connected.</p>
             <label className="footer-facility-toggle">
               <input type="checkbox" checked={includeAllFacilities} onChange={(event) => setIncludeAllFacilities(event.target.checked)} />
               <span><strong>Show all inspected facilities</strong><small>Includes identified schools, hospitals, nursing facilities, and similar institutional locations.</small></span>
             </label>
           </details>
-          <span>{loading ? 'Loading Austin data…' : source === 'live' ? 'Data source: City of Austin' : 'Live data unavailable · Sample restaurants shown'}</span>
+          <span>{loading ? 'Loading Austin data…' : source === 'live' ? 'Data source: City of Austin · History score is calculated by ScoreScout, not official' : 'Live data unavailable · Sample restaurants shown'}</span>
         </footer>
       </section>
       <section className="map-region"><MapView restaurants={mapRestaurants} selectedId={selectedId} hoveredId={hoveredId} onSelect={selectRestaurant} onBoundsChange={setBounds} /><div className="legend"><span><i className="dot high" />90–100</span><span><i className="dot satisfactory" />80–89</span><span><i className="dot marginal" />70–79</span><span><i className="dot low" />Below 70</span></div></section>

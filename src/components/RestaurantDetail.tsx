@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { Restaurant } from '../features/restaurants/types'
 import { formatFacilityName } from '../features/restaurants/facilityName'
 import { complianceTier } from '../features/restaurants/complianceTier'
+import { reportErrorUrl } from '../features/restaurants/links'
 import { ScoreBadge } from './ScoreBadge'
 
 interface RestaurantDetailProps { restaurant: Restaurant | null; name: string; failed?: boolean; onRetry?: () => void; onClose: () => void }
@@ -60,7 +61,9 @@ export function RestaurantDetail({ restaurant, name, failed = false, onRetry, on
 
   const latest = restaurant.inspections[0]
   const profile = restaurant.profile
-  const tier = complianceTier(profile.score)
+  // The tier wording describes Austin's official score bands, so it follows the
+  // latest official inspection, not ScoreScout's derived profile score.
+  const tier = complianceTier(latest.score)
   const trendWord = profile.trendAdjustment > 0.2 ? 'improving' : profile.trendAdjustment < -0.2 ? 'declining' : 'steady'
   const chartInspections = restaurant.inspections.slice(0, 4).reverse()
   const chartMinimum = Math.min(60, Math.floor(Math.min(...chartInspections.map(({ score }) => score)) / 10) * 10)
@@ -89,6 +92,7 @@ export function RestaurantDetail({ restaurant, name, failed = false, onRetry, on
         <div>
           <span>Inspection History Profile</span>
           <strong>{profile.score} / 100</strong>
+          <small className="derived-note">Calculated by ScoreScout from recent official scores. Not an official score.</small>
           <button
             type="button"
             className="tier-toggle"
@@ -96,7 +100,7 @@ export function RestaurantDetail({ restaurant, name, failed = false, onRetry, on
             onClick={() => setTierExpanded((expanded) => !expanded)}
           >
             <span className={`tier-dot tier-dot-${tier.tone}`} aria-hidden="true" />
-            <span className="tier-toggle-label">{tier.label}</span>
+            <span className="tier-toggle-label">Latest inspection: {tier.label}</span>
             <span className={`tier-toggle-arrow${tierExpanded ? ' expanded' : ''}`} aria-hidden="true">▾</span>
           </button>
           {tierExpanded && <p className="tier-description">{tier.description}</p>}
@@ -145,9 +149,13 @@ export function RestaurantDetail({ restaurant, name, failed = false, onRetry, on
 
       <section className="explanation">
         <h3>How this was calculated</h3>
-        <p>Recent inspections carry more weight. This location's recent pattern is {trendWord}; score variation adjusted the profile by {profile.consistencyAdjustment.toFixed(1)} points and the recent trend by {profile.trendAdjustment >= 0 ? '+' : ''}{profile.trendAdjustment.toFixed(1)}.</p>
+        <p>Recent inspections carry more weight. This location's recent pattern is {trendWord}; score variation adjusted the profile by {profile.consistencyAdjustment.toFixed(1)} points and the recent trend by {profile.trendAdjustment >= 0 ? '+' : ''}{profile.trendAdjustment.toFixed(1)}. The profile is kept within the range of the official scores it is based on.</p>
       </section>
-      <a className="source-link" href="https://data.austintexas.gov/Health-and-Community-Services/Food-Establishment-Inspection-Scores/ecmv-9xxi" target="_blank" rel="noreferrer">View official source ↗</a>
+      <p className="disclaimer">Inspections are point-in-time observations by Austin Public Health. The profile is ScoreScout's own summary and is not a food-safety determination.</p>
+      <div className="detail-links">
+        <a className="source-link" href="https://data.austintexas.gov/Health-and-Community-Services/Food-Establishment-Inspection-Scores/ecmv-9xxi" target="_blank" rel="noreferrer">View official source ↗</a>
+        <a className="source-link" href={reportErrorUrl} target="_blank" rel="noreferrer">Report an error ↗</a>
+      </div>
     </aside>
   )
 }

@@ -6,13 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The Inspection History Profile is now clamped to the lowest and highest official score it is built from. Previously a declining history could produce a profile below every individual inspection (e.g. recent scores 70, 74, 77 → 69), which also pushed the restaurant into the red "Below 70" band when its latest official score was 70. Applies to the nightly import (takes effect at the next run) and, via migration `202609300001`, the SQL profile refresh.
+- Clarified that the profile is derived, not official: the list row now reads "History" (was "Overall") beside "Latest official: N"; the detail panel and footer say the score is calculated by ScoreScout; the compliance-tier label ("Marginal Compliance", "Failing Score", ...) now reflects the latest official inspection instead of the derived profile score.
+
+### Added
+
+- "Report an error" links in the detail panel and the "About scores & data" footer (GitHub issues).
+- `public/robots.txt` disallowing `/api/`. Previously `/robots.txt` fell through to the SPA and returned HTML with a 200.
+
 ### Fixed
 
 - Env-file scanner probes beyond the exact `/.env` path (`/.env.staging`, `/.env.backup`, `/backend/.env`, `/src/.env.local`, etc.), plus `/.git/*` and `/.aws/*`, now return 404 in `netlify.toml` instead of falling through to the SPA rewrite and being served `index.html` with a 200. They were showing up as "pageviews" in Netlify analytics.
 
-### Added
-
-- `public/robots.txt` disallowing `/api/`. Previously `/robots.txt` fell through to the SPA and returned HTML with a 200.
 
 ## [1.2.1] - 2026-09-07
 

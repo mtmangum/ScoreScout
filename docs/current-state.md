@@ -259,7 +259,9 @@ Implementation: `src/features/restaurants/score.ts`
 - Recency weights: 50%, 30%, 15%, 5%, renormalized for shorter histories.
 - Consistency adjustment: negative, capped at -5.
 - Trend adjustment: capped to ±3.
-- Final score is clamped to 0–100 and rounded.
+- Final score is clamped to the min/max of the (up to four) official scores it was built from, then rounded. Added 2026-09-30: unclamped, a declining history could land below every individual inspection (e.g. 70/74/77/87 → 69.4). `calculateProfile` (TS, used by the nightly import) and `refresh_canonical_restaurant_profile` (SQL, migration `202609300001_clamp_profile_to_official_scores.sql`) must stay in sync.
+- Known inconsistency (not fixed): the nightly import computes profiles from the live Austin feed only, which is a rolling ~3-year window, while the database retains older inspections and the SQL refresh reads from the database. A restaurant can therefore show four inspections in its detail panel while its profile used three.
+- Labeling: the profile is ScoreScout's own derived number, never an official score. The list row labels it "History" next to "Latest official: N"; the detail panel says it is calculated by ScoreScout; the compliance-tier wording ("Failing Score", etc.) describes Austin's official bands and is driven by the latest official inspection score, not the profile. A "Report an error" link points to GitHub issues (`src/features/restaurants/links.ts`); swap it for a dedicated contact address if one is set up.
 - Confidence:
   - 1 inspection: Limited
   - 2: Moderate
